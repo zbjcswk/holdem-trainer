@@ -4,13 +4,12 @@
 
 **虚拟筹码 · 盲注 1/2 · 每人 200 起步 · Python 3.9+ · 只用标准库**
 
-三种牌桌随同一个 [Codex Skill](skills/holdem-trainer/SKILL.md) 安装。两套训练好的策略都已包含，练习时用 CPU 即可，无需下载模型或连接训练服务器。
+一个 [Codex Skill](skills/holdem-trainer/SKILL.md) 包含两张牌桌。新开桌时未指定桌名，默认进入 **13桌**。阿尔法咖喱桌自带两套训练好的策略，练习时用 CPU 即可，无需下载模型或连接训练服务器。
 
 | 直接发给 Codex | 对手策略 | 命令行入口 |
 | --- | --- | --- |
-| `$holdem-trainer 开翻后强化学习桌` | 翻前强化学习，翻牌、转牌和河牌结合 PPO 与原有打法 | `holdem_postflop.py` |
-| `$holdem-trainer 开强化学习桌` | 翻前在部分开池、隔离加注和大盲防守时使用学习策略，翻后沿用经典桌 | `holdem_rl.py` |
-| `$holdem-trainer 开经典桌` | 五种对手风格，使用规则和抽样估计。新开桌未指定模式时默认选它 | `holdem.py` |
+| `$holdem-trainer 开13桌` | 五种对手风格，使用规则和抽样估计 | `holdem.py` |
+| `$holdem-trainer 开阿尔法咖喱桌` | 翻前使用强化学习策略，翻牌、转牌和河牌结合 PPO 与原有打法 | `holdem_postflop.py` |
 
 ## 安装
 
@@ -30,7 +29,7 @@
 python3 install.py
 ```
 
-本地安装器默认将 12 个文件复制到 `~/.agents/skills/holdem-trainer`。只在某个项目使用时，可以在那个项目内运行 `python3 /path/to/install.py --skills-dir .agents/skills`。
+本地安装器默认将 11 个文件复制到 `~/.agents/skills/holdem-trainer`。只在某个项目使用时，可以在那个项目内运行 `python3 /path/to/install.py --skills-dir .agents/skills`。
 
 **更新已有安装**时，先结算各桌未完的手牌，将旧版 Skill 移到技能目录之外备份，再用原方式安装。安装器遇到同名目录会停止。练习目录中的牌局存档可以保留。
 
@@ -39,10 +38,10 @@ python3 install.py
 ## 开始第一手
 
 ```text
-$holdem-trainer 开翻后强化学习桌，轮到我时停下。行动前不提示，结束后复盘。
+$holdem-trainer 开阿尔法咖喱桌，轮到我时停下。行动前不提示，结束后复盘。
 ```
 
-也可以说「我在学底池赔率，到我时先让我自己算，结算后再纠正」或「今天只打三手，然后总结」。暂停时直接说「先不玩了」。下次在同一练习目录输入 `$holdem-trainer 继续上次的翻后强化学习桌`。
+也可以说「我在学底池赔率，到我时先让我自己算，结算后再纠正」或「今天只打三手，然后总结」。暂停时直接说「先不玩了」。下次在同一练习目录输入 `$holdem-trainer 继续阿尔法咖喱桌` 或 `$holdem-trainer 继续13桌`。
 
 | 想做什么 | 对话示例 |
 | --- | --- |
@@ -59,7 +58,7 @@ $holdem-trainer 开翻后强化学习桌，轮到我时停下。行动前不提�
 
 五位模拟对手分别采用偏紧、常规、紧凶、松凶和偏爱跟注的打法。他们根据自己的两张牌、公开牌面、下注历史、有效筹码和公开统计做决定。每十手会提供一组统计。
 
-翻前策略和翻后 PPO 网络各训练了 600 万手自我博弈。两套策略在练习时保持固定，各角色采用学习策略的频率不同。翻后有四人或更多人仍在牌局中、筹码较浅或底池较大时会保留经典打法。训练结果只反映模拟对手之间的表现，不能推断对真人的胜率。
+阿尔法咖喱桌的翻前策略和翻后 PPO 网络各训练了 600 万手自我博弈。两套策略在练习时保持固定，各角色采用学习策略的频率不同。翻前策略用于部分开池、隔离加注和大盲防守。翻后仍有四人或更多人、筹码较浅或底池较大时，对手沿用 13桌的打法。训练结果只反映模拟对手之间的表现，不能推断对真人的胜率。
 
 ### 封牌与复核
 
@@ -71,18 +70,19 @@ python3 -B skills/holdem-trainer/scripts/holdem.py verify 'COMMITMENT' 'PROOF' '
 
 - `proof` 的 UTF-8 原文不含结尾换行。按竖线划分为协议版本、手数、牌序、行动种子、起始筹码、开局统计、引擎摘要和 Python 版本。摘要不包含未来的玩家动作。请对照聊天中的实际行动检查重放日志。
 - 牌序每两字符一张，T 表示 10，s/h/d/c 分别是黑桃、红桃、方块和梅花。第 1–12 张从小盲起发两圈。烧掉第 13、17、19 张，第 14–16、18、20 张是公共牌。
-- 示例为经典桌。强化学习桌要把 `holdem.py` 换成开桌时的入口，保留相同的程序、策略文件与 Python 版本。两种强化学习桌都返回 `policy_sha256`，翻后桌还会返回 `post_policy_sha256`。
+- 上例适用于 13桌。核验阿尔法咖喱桌时，将 `holdem.py` 换成 `holdem_postflop.py`。阿尔法咖喱桌会返回 `policy_sha256` 和 `post_policy_sha256` 两个策略摘要。完整重放需要使用开局时的程序、策略文件与 Python 版本。
 - 摘要能检验封牌后牌序是否改变，无法证明首次发牌没有被筛选。只检查摘要可省略最后一个参数。
 
 ## 存档和隐私
 
-三张桌的手数、筹码和存档彼此独立。以下路径都相对于当前练习目录。
+两张桌的手数、筹码和存档彼此独立。以下路径都相对于当前练习目录。
 
 | 牌桌 | 存档 |
 | --- | --- |
-| 经典 | `.holdem-trainer/session.json` |
-| 翻前强化学习 | `.holdem-rl/.holdem-trainer/session.json` |
-| 翻后强化学习 | `.holdem-postflop/.holdem-trainer/session.json` |
+| 13桌 | `.holdem-trainer/session.json` |
+| 阿尔法咖喱桌 | `.holdem-postflop/.holdem-trainer/session.json` |
+
+改名后，两张桌继续使用各自原来的存档。旧版 `.holdem-rl/` 目录中的存档会原样保留，新版不会读取或合并这些记录。
 
 存档含正在进行的手牌，结算时删除该手的牌序、随机种子和动作，只保留总账、手数与统计。存档未加密，进行中的牌局请勿查看或共享。聊天里已发出的内容由聊天客户端保留。
 
@@ -92,7 +92,7 @@ python3 -B skills/holdem-trainer/scripts/holdem.py verify 'COMMITMENT' 'PROOF' '
 
 ## 命令行和测试
 
-也可单独使用脚本，返回 UTF-8 JSON。请在仓库根目录或其他可写的练习目录运行，存档不要放在 Skill 安装目录内。
+也可单独使用脚本，返回 UTF-8 JSON。以下命令在仓库根目录运行阿尔法咖喱桌。玩 13桌时将脚本名换为 `holdem.py`。存档不要放在 Skill 安装目录内。
 
 ```sh
 python3 -B skills/holdem-trainer/scripts/holdem_postflop.py start
@@ -108,4 +108,6 @@ python3 -B -m unittest discover -s tests -v
 
 ## English quick start
 
-Run `python3 install.py` from the extracted repository. In a separate practice workspace, try “Use $holdem-trainer for a six-player play-money game with postflop PPO. Speak English, pause for my decisions, and review each hand after it ends.” The classic, preflop RL and postflop PPO tables have separate saves. Both trained policies run locally on CPU. The CLI emits Chinese logs and structured JSON. Use the same workspace and table to resume.
+Run `python3 install.py` from the extracted repository. In a separate practice workspace, try “Use $holdem-trainer to start 阿尔法咖喱桌. Speak English, pause for my decisions, and review each hand after it ends.”
+
+**13桌** is the default six-player play-money table. **阿尔法咖喱桌** adds a trained preflop policy and a postflop PPO network. Both run locally on CPU. Each table keeps its own save. Use the same workspace and table name to resume. The CLI emits Chinese logs and structured JSON.

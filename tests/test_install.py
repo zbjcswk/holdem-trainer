@@ -14,12 +14,12 @@ SOURCE = ROOT / "skills" / NAME
 FILES = {
     "SKILL.md", "agents/openai.yaml",
     "scripts/holdem.py", "scripts/game.py", "scripts/players.py", "scripts/table.py",
-    "scripts/holdem_rl.py", "scripts/sixmax_policy.py", "scripts/policy.json",
+    "scripts/sixmax_policy.py", "scripts/policy.json",
     "scripts/holdem_postflop.py", "scripts/post_policy.py", "scripts/post_policy.json",
 }
 PRE = "86f47c49c97900c5a048345c9c0537d7f01e875fdc477ce20ccef640c3104e68"
 POST = "9b6f3e070f4bbf9892ad5642f9709c0ccf90e93c8eae3841bc833b7093e10f4b"
-MODES = {"holdem.py": None, "holdem_rl.py": "rl", "holdem_postflop.py": "postflop"}
+MODES = {"holdem.py": None, "holdem_postflop.py": "postflop"}
 
 
 class InstalledSkill(unittest.TestCase):
@@ -50,13 +50,22 @@ class InstalledSkill(unittest.TestCase):
         self.invoke(*self.installer, code=1)
         self.assertEqual(marker.read_bytes(), b"local changes")
 
+    def test_two_table_commands(self):
+        guide = (self.target / "SKILL.md").read_text(encoding="utf-8")
+        interface = (self.target / "agents/openai.yaml").read_text(encoding="utf-8")
+        for name, script in (("13桌", "holdem.py"), ("阿尔法咖喱桌", "holdem_postflop.py")):
+            self.assertIn(name, interface)
+            self.assertTrue(any("开" + name in line and "scripts/" + script in line
+                                for line in guide.splitlines()), name)
+        self.assertEqual({p.name for p in (SOURCE / "scripts").glob("holdem*.py")}, set(MODES))
+
     def cli(self, script, *args, code=0):
         path = self.target / "scripts" / script
         return json.loads(self.invoke(path, "--state-dir", self.room, *args, code=code))
 
     def test_resume_play_and_replay(self):
         starts = {script: self.cli(script, "start") for script in MODES}
-        self.assertEqual(len({s["commitment"] for s in starts.values()}), 3)
+        self.assertEqual(len({s["commitment"] for s in starts.values()}), len(MODES))
         for script, mode in MODES.items():
             with self.subTest(script=script):
                 start = starts[script]

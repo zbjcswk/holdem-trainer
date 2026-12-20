@@ -13,7 +13,6 @@ FILES = (
     "scripts/table.py",
     "scripts/players.py",
     "scripts/game.py",
-    "scripts/holdem_rl.py",
     "scripts/sixmax_policy.py",
     "scripts/policy.json",
     "scripts/holdem_postflop.py",
@@ -53,4 +52,4 @@ if __name__ == "__main__":
         print(install(args.skills_dir.expanduser()))
     except (OSError, RuntimeError) as error:
         parser.exit(1, str(error) + "\n")
-    print("已安装。打开练习目录，输入 $holdem-trainer 开始一手。")
+    print("已安装。打开练习目录，输入 $holdem-trainer 开13桌 或 $holdem-trainer 开阿尔法咖喱桌。")

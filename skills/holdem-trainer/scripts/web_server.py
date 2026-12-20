@@ -36,6 +36,8 @@ METRICS = {
     "eval_total", "best_delta_bb100", "stale", "synced_at",
     "latest_delta", "latest_lo", "latest_hi", "latest_hands", "latest_n",
     "holdout_delta", "holdout_lo", "holdout_hi", "holdout_n", "stop_reason",
+    "arm", "seed_index", "arm_hands", "arm_target", "round", "eval_hands",
+    "eval_target", "passed", "deployed", "evaluating_holdout",
 }
 
 
@@ -55,6 +57,9 @@ def training_status(path):
     result = {}
     for key in METRICS.intersection(data):
         value = data[key]
+        if key in ("passed", "deployed", "evaluating_holdout") and value is not None:
+            if not isinstance(value, bool):
+                continue
         if (value is None or isinstance(value, (str, int))
                 or isinstance(value, float) and math.isfinite(value)):
             result[key] = value

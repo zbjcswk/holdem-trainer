@@ -36,6 +36,7 @@ python3 -X utf8 -B skills/holdem-trainer/scripts/web_server.py --state-dir ./pra
 - 点击「本手回顾」查看行动和底池赔率，点击「封牌」核验并复制凭据。网页服务进程临时保留上一手的结算，到下一手、补码或服务退出为止。不要同时在网页和终端操作一手牌。
 - 两张桌上的小陈默认使用照片头像。若想切回熊猫头像，在本机 `scripts/web/index.html` 的 `<html>` 标签中删去 `data-chen-photo` 属性，再刷新网页。
 - 「训练」显示当前实战策略。如果有自己的训练数据，可传入 `--training-file <本地状态 JSON 路径>`，每 10 秒读取一次进度。支持 `state`、`hands`、`target`、`epoch`、`steps`、`speed`、`synced_at`（Unix 秒）等字段。公开安装包不含远程连接配置。
+- 当状态文件中的 `stage` 为 `phase3` 时，面板分别显示训练分支、候选验证和独立终验。只有终验通过（`passed`）且本机已启用该模型（`deployed`）时，面板才会标记第三阶段为现役。状态文件只用于显示，修改数值不会切换模型。
 
 ## 安装 Codex Skill
 

@@ -1060,53 +1060,138 @@ $('help').onclick = () => pop('help', '玩法与快捷键',
   '<p>六人无限注，盲注 1 / 2。每人起始 200 枚虚拟筹码，D 标记庄位。将鼠标停在头像上查看位置与风格。</p><h3>轮到你时</h3><p><kbd>F</kbd> 弃牌　<kbd>C</kbd> 过牌或跟注　<kbd>R</kbd> 下注或加注</p><h3>弃牌后</h3><p>剩余行动会快速播放。点击「快进到下一手」或按 <kbd>→</kbd> 可以跳过播放，直接发下一手。若要保留凭据，请等播放结束后复制。</p><h3>选择金额</h3><p>加注显示本轮投入的目标总额，包含已经投入的筹码。按底池比例选择时先计算跟注后的底池，再加上该比例的筹码。全下需二次确认。</p><h3>续局与核验</h3><p>关闭网页会保留进行中的牌局。用同一练习目录和同一 Python 版本即可继续。结算后可重放，进入下一手前请复制需要保留的凭据。不要同时在两个窗口行动。</p>'
   );
 
+let trainingOffline = false, pollId = 0;
+const hasValue = v => typeof v === 'number' && Number.isFinite(v);
+const count = v => hasValue(v) ? fmt(v) : '—';
+const rate = v => hasValue(v) ? sign(v.toFixed(2)) : '—';
+const timestamp = v => hasValue(v) ? v * 1000 : Date.parse(v);
+const activeJob = d => ['starting', 'training', 'evaluating'].includes(d?.state);
+
+function trainingTitle() {
+  if (training?.stage === 'phase3') return '第三阶段 · 翻后 PPO';
+  return training?.enabled && training?.target ? '第二阶段 · 翻后 PPO' : '训练进度';
+}
+
+function syncWarning(d) {
+  if (trainingOffline) return '本地服务连接中断，等待重新同步';
+  if (!activeJob(d)) return '';
+  const source = timestamp(d.updated_at), synced = timestamp(d.synced_at);
+  const last = hasValue(synced) ? synced : source;
+  if (!hasValue(last) || Date.now() - last > 45000) return '未收到最新进度，以下为上次快照';
+  if (hasValue(source) && Date.now() - source > 180000) return '训练机已超过 3 分钟未更新';
+  return '';
+}
+
+function trainingMeter(label, value, target, unit) {
+  if (!hasValue(value) || !hasValue(target) || target <= 0) return '';
+  const pct = Math.max(0, Math.min(100, value / target * 100));
+  return '<div class="train-line"><span>' + label + ' ' + fmt(value) + ' / ' + fmt(target) + ' ' + unit +
+    '</span><b>' + pct.toFixed(2) + '%</b></div><progress aria-label="' + label + '" value="' + pct +
+    '" max="100"></progress>';
+}
+
+function trainingResult(d, key, label) {
+  const delta = d[key + '_delta'];
+  if (!hasValue(delta)) return '';
+  const lo = d[key + '_lo'], hi = d[key + '_hi'];
+  const interval = hasValue(lo) && hasValue(hi) ? '95% 区间 [' + rate(lo) + ', ' + rate(hi) + ']' : '';
+  return '<div class="train-result"><div class="train-line"><b>' + label + '</b><strong class="' +
+    color(delta) + '">' + rate(delta) + ' BB/100</strong></div><div class="train-line"><small>' +
+    count(d[key + '_n']) + ' 组配对</small><small>' + interval + '</small></div></div>';
+}
+
+function phaseThree(d) {
+  const names = {control: '原方案对照', aligned: '实战规则对齐', bb: '按大盲计分'};
+  const branch = Object.hasOwn(names, d.arm) ? names[d.arm] : '';
+  const holdout = d.evaluating_holdout === true;
+  const valid = count(d.eval_done) + ' / ' + count(d.eval_total);
+  const progress = d.state === 'evaluating' ? trainingMeter(holdout ? '独立终验' : '本轮验证',
+    d.eval_hands, d.eval_target, '组') : '';
+  const overview = '<div class="metrics">' + metric('累计更新', count(d.steps)) +
+    metric('训练手数 / 秒', hasValue(d.speed) ? fmt(Math.round(d.speed)) : '—') +
+    metric('候选验证次数', valid) + '</div>';
+  if (!branch || holdout || d.state === 'finished') return overview + progress;
+  return overview + '<div class="train-line"><b>' + branch + '</b><small>种子 ' + count(d.seed_index) +
+    ' / 3　轮次 ' + count(d.round) + ' / 2</small></div>' +
+    trainingMeter('本分支', d.arm_hands, d.arm_target, '手') + progress;
+}
+
+function phaseTwo(d) {
+  const detail = d.state === 'evaluating' ? trainingMeter(d.stage === 'holdout' ? '独立检验' : '本轮评测',
+    d.eval_done, d.eval_total, '组') : '';
+  return '<div class="metrics">' + metric('训练轮次', count(d.epoch)) + metric('更新次数', count(d.steps)) +
+    metric('训练手数 / 秒', hasValue(d.speed) ? fmt(Math.round(d.speed)) : '—') + '</div>' + detail +
+    '<p>每 500 万手评测一次。连续 4 次未明显改善时提前停止，当前连续未改善 ' + count(d.stale) + ' 次。</p>';
+}
+
 function trainingBody() {
   const d = training || {};
+  const third = d.stage === 'phase3';
+  const deployed = third && d.state === 'finished' && d.passed === true && d.deployed === true;
+  const version = deployed ? '第三阶段' : '第一阶段';
+  const current = '<span>阿尔法咖喱桌 · 现役' + version + '</span>';
+  const warning = syncWarning(d);
+  const notice = warning ? '<p class="train-warning" role="status">' + warning + '</p>' : '';
+  if (!d.enabled || !d.state || d.state === 'waiting') {
+    return '<div class="training-panel">' + notice + current + '<p>' + (d.enabled ?
+      '正在等待训练机的状态更新。' : '未连接训练任务。启动服务时可用 --training-file 指定训练进度文件。') + '</p></div>';
+  }
   const status = {
     training: '自我博弈中',
-    evaluating: d.stage === 'holdout' ? '独立检验中' : '候选评估中',
-    finished: d.stop_reason === 'patience' ? '已提前停止' : '本轮已结束',
+    evaluating: d.evaluating_holdout === true || d.stage === 'holdout' ? '独立终验中' : '候选验证中',
+    finished: d.stop_reason === 'patience' ? '已提前停止' : '训练已结束',
     failed: '任务中断',
-    waiting: '等待进度更新',
     starting: '准备中'
   };
-  const live = running();
-  const note = '<h3>实战版本</h3><p>阿尔法咖喱桌使用第一阶段的固定策略。翻前策略与翻后 PPO 各训练 600 万手。网页仅显示训练进度，候选模型不会自动替换实战版本。</p>';
-  if (!d.enabled || !d.target) return '<p>' + (d.enabled ? '正在等待训练机的状态更新。' :
-    '未连接训练任务。可在启动服务时用 --training-file 指定训练进度 JSON。') + '</p>' + note;
-  const pct = Math.min(100, d.hands / d.target * 100);
-  const result = (key, label) => d[key + '_delta'] == null ? '' : '<h3>' + label + ' · ' + fmt(d[key ===
-      'latest' ? 'latest_n' : 'holdout_n']) + ' 组</h3><p>与当前模型相比，每百手增量为 <b class="' + color(d[key +
-    '_delta']) + '">' + sign(Number(d[key + '_delta']).toFixed(2)) + ' BB</b>，95% 区间为 ' + Number(d[key +
-      '_lo']).toFixed(2) + ' 至 ' + Number(d[key + '_hi']).toFixed(2) + '。</p>';
-  return '<div class="line"><b class="' + (live ? 'positive' : '') + '">' + esc(status[d.state] || '进度快照') +
-    '</b><small>' + esc(d.gpu || '') + '</small></div>' +
-    '<div class="line"><span>' + fmt(d.hands) + ' / ' + fmt(d.target) + ' 手</span><strong>' + pct.toFixed(2) +
-    '%</strong></div><progress value="' + pct + '" max="100"></progress>' +
-    '<div class="metrics">' + metric('训练轮次', d.epoch) + metric('更新次数', fmt(d.steps)) + metric('训练手数 / 秒', fmt(
-      Math.round(d.speed || 0))) + '</div>' +
-    (d.state === 'evaluating' ? '<p>评测进度 ' + fmt(d.eval_done) + ' / ' + fmt(d.eval_total) + ' 组</p>' : '') +
-    '<p>训练上限为一亿手。每 500 万手评测一次，连续 4 次未明显改善时提前停止。当前连续未改善 ' + Number(d.stale || 0) + ' 次。</p>' +
-    result('latest', '最近验证 · ' + fmt(d.latest_hands / 10000) + ' 万手') + result('holdout', '独立检验') +
-    '<p style="margin-top:12px"><small>' + (live || d.state === 'finished' ? '最近同步' : '数据快照，当前未实时更新') + '　' +
-    (d.synced_at ? new Date(d.synced_at * 1000).toLocaleString() : esc(d.updated_at || '—')) +
-    '</small></p>' + note;
+  const title = Object.hasOwn(status, d.state) ? status[d.state] : '进度快照';
+  const label = activeJob(d) && warning ? '上次状态 · ' + title : title;
+  const tone = running() ? 'positive' : d.state === 'failed' ? 'negative' : '';
+  const stamp = v => hasValue(timestamp(v)) ? new Date(timestamp(v)).toLocaleString('zh-CN', {hour12:false}) : '—';
+  let gate = '候选策略须通过独立终验后才能用于实战。';
+  if (third && d.state === 'finished') {
+    if (d.passed === false) gate = '独立终验未通过，保留现役策略。';
+    if (d.passed === true) gate = deployed ? '独立终验通过，第三阶段策略已启用。' :
+      d.deployed === false ? '独立终验通过，尚未部署。' : '独立终验通过，等待确认部署状态。';
+  }
+  const criteria = third ? '终验要求收益增量的 95% 区间下界高于 0，两类对手的平均增量均为正，且各角色无显著退步。' :
+    '翻前策略和翻后 PPO 各训练了 600 万手。';
+  const latest = hasValue(d.latest_hands) ? '最近验证 · ' + fmt(d.latest_hands / 10000) + ' 万手' : '最近验证';
+  const results = trainingResult(d, 'latest', latest) + trainingResult(d, 'holdout', '独立终验');
+  const best = hasValue(d.best_delta_bb100) ? '<small>最佳验证 ' + rate(d.best_delta_bb100) + ' BB/100</small>' : '';
+  return '<div class="training-panel">' + notice +
+    '<div class="train-line"><strong class="' + tone + '">' + label + '</strong><small>' + esc(d.gpu || '') +
+    '</small></div>' + trainingMeter('累计训练', d.hands, d.target, '手') +
+    (third ? phaseThree(d) : phaseTwo(d)) +
+    '<div class="train-policy">' + current + '<p>' + gate + '</p></div>' +
+    (results || best ? '<div class="train-line"><small>相对第一阶段的收益增量</small>' + best + '</div>' + results : '') +
+    '<p class="train-criteria">' + criteria + '</p><div class="train-line train-stamp"><small>训练机更新 ' +
+    stamp(d.updated_at) + '</small><small>本机同步 ' + stamp(d.synced_at) + '</small></div></div>';
 }
 
 function running() {
-  return training && ['training', 'evaluating', 'starting'].includes(training.state) && Date.now() / 1000 -
-    training.synced_at < 45;
+  return activeJob(training) && !syncWarning(training);
 }
 async function progress() {
+  const id = ++pollId;
   try {
-    const r = await fetch('/api/training');
-    if (r.ok) training = await r.json()
-  } catch {}
+    const r = await fetch('/api/training', {cache: 'no-store'});
+    if (!r.ok) throw Error();
+    const data = await r.json();
+    if (id !== pollId) return;
+    training = data;
+    trainingOffline = false;
+  } catch {
+    if (id !== pollId) return;
+    trainingOffline = true;
+  }
   $('live').classList.toggle('on', !!running());
-  if (modal === 'training') $('content').innerHTML = trainingBody();
+  if (modal === 'training') {
+    document.querySelector('#popup h2').textContent = trainingTitle();
+    $('content').innerHTML = trainingBody();
+  }
 }
 $('training').onclick = () => {
-  pop('training', '第二阶段 · 翻后 PPO', trainingBody());
+  pop('training', trainingTitle(), trainingBody());
   progress()
 };
 async function init() {

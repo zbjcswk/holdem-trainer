@@ -161,6 +161,39 @@ class Web(unittest.TestCase):
         path.write_text(json.dumps(snapshot), encoding="utf-8-sig")
         self.assertEqual(get(), dict(metrics, enabled=True))
 
+    def test_training_phases(self):
+        path = self.base / "训练状态.json"
+        self.server.training_file = path
+
+        def publish(fields):
+            snapshot = dict(fields, private="private", holdout={"raw": [1, 2]}, pid=123)
+            path.write_text(json.dumps(snapshot), encoding="utf-8")
+            code, headers, data = self.request("/api/training")
+            self.assertEqual(code, 200)
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertFalse(self.room.exists())
+            return json.loads(data)
+
+        previous = dict(stage="review_only", state="finished", epoch=320,
+                        hands=20_000_000, target=100_000_000, stale=4,
+                        stop_reason="patience", holdout_n=45000, holdout_delta=-3.2,
+                        holdout_lo=-5.0, holdout_hi=-1.4)
+        self.assertEqual(publish(previous), dict(previous, enabled=True))
+        phase = dict(stage="phase3", state="evaluating", hands=2_500_000, target=9_000_000,
+                     arm="aligned", seed_index=2, arm_hands=500_000, arm_target=1_000_000,
+                     round=1, steps=2500, speed=17000, gpu="Test", updated_at="2026-12-20",
+                     synced_at=100, eval_done=4, eval_total=18, eval_hands=450, eval_target=12000,
+                     latest_delta=-1.5, latest_lo=-2.2, latest_hi=-0.8, latest_n=12000,
+                     latest_hands=2_000_000, best_delta_bb100=0.0, passed=None,
+                     deployed=False, evaluating_holdout=False)
+        self.assertEqual(publish(phase), dict(phase, enabled=True))
+        final = dict(phase, state="finished", eval_done=18, holdout_delta=1.11,
+                     holdout_lo=0.1, holdout_hi=2.12, holdout_n=90000, passed=True)
+        self.assertEqual(publish(final), dict(final, enabled=True))
+        self.assertEqual(publish(dict(final, deployed=True)), dict(final, enabled=True, deployed=True))
+        self.assertEqual(publish(dict(stage="phase3", passed="true", deployed=1,
+                                      evaluating_holdout="false")), dict(stage="phase3", enabled=True))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -224,8 +224,7 @@ function throwCards(layer, faces, targets) {
 
 // Starting from the last public decision, account for each public event exactly
 // once. "Raise to" is a street total; "call" is an incremental payment.
-function foldFrames(old, result) {
-  const start = result.log.findIndex(line => /^你 [A-Z]+ 弃牌$/.test(line));
+function actionFrames(old, result, start) {
   if (start < 0) return [];
   const frame = {
     ...old,
@@ -241,10 +240,11 @@ function foldFrames(old, result) {
   };
   const frames = [];
   for (const text of result.log.slice(start)) {
-    if (text.startsWith('结算 ')) break;
+    if (/^(结算 |底池 |剩余筹码 )/.test(text)) break;
     frame.log.push(text);
     const parsed = parseLog(frame);
     const e = parsed.events.at(-1);
+    let paid = 0;
     let delay = 280;
     let title = text;
     if (e.street) {
@@ -256,7 +256,7 @@ function foldFrames(old, result) {
         frame.in_hand = frame.in_hand.filter(name => name !== e.name);
         delay = 215;
       }
-      const paid = Number(e.amount || 0) - (e.move === '加注至' ? frame.contributed[e.name] : 0);
+      paid = Number(e.amount || 0) - (e.move === '加注至' ? frame.contributed[e.name] : 0);
       frame.pot += paid;
       frame.stacks[e.name] -= paid;
       frame.contributed[e.name] += paid;
@@ -280,6 +280,8 @@ function foldFrames(old, result) {
         }
       },
       parsed,
+      paid,
+      player: e.name,
       title,
       delay
     });
@@ -287,8 +289,173 @@ function foldFrames(old, result) {
   return frames;
 }
 
+// A fresh deal starts after the header and the line for both blinds.
+// Later turns start at the previous decision's pot summary.
+function wagerFrames(old, result, fresh) {
+  if (fresh) {
+    if (!result.log?.[1]?.includes('小盲') || !result.log[1].includes('大盲')) return [];
+    const seats = result.seats;
+    const contributed = {},
+      stacks = {};
+    let pot = 0;
+    for (const seat of seats) {
+      const blind = seat.position === 'SB' ? 1 : seat.position === 'BB' ? 2 : 0;
+      contributed[seat.name] = Math.min(blind, seat.start);
+      pot += contributed[seat.name];
+      stacks[seat.name] = seat.start - contributed[seat.name];
+    }
+    return actionFrames({
+      hand: result.hand,
+      board: '',
+      hole: result.hole,
+      seats,
+      in_hand: seats.map(s => s.name),
+      contributed,
+      stacks,
+      pot
+    }, result, 2);
+  }
+  const index = old.log.findIndex(line => line.startsWith('底池 '));
+  if (index < 0 || !result.log[index]?.startsWith('你 ')) return [];
+  return actionFrames(old, result, index);
+}
+
+function chipFlight(frame, duration) {
+  const {
+    snapshot,
+    player,
+    paid
+  } = frame;
+  if (!(paid > 0) || !motionEnabled()) return null;
+  const index = name => positions.indexOf(snapshot.seats.find(s => s.name === name)?.position);
+  const i = (index(player) - index('你') + 6) % 6;
+  const seat = document.querySelector('.s' + i + ' .plate');
+  const mark = document.querySelector('.betmark.b' + i);
+  if (!seat || !mark) return null;
+
+  const src = seat.getBoundingClientRect(),
+    dest = mark.getBoundingClientRect();
+  const table = $('table').getBoundingClientRect();
+  const endX = dest.left + dest.width / 2,
+    endY = dest.top + dest.height / 2;
+  const dx = src.left + src.width * (i ? .5 : .8) - endX;
+  const dy = src.top + src.height / 2 - endY;
+  const layer = document.createElement('div');
+  layer.className = 'chip-flight' + (i === 0 ? ' my-push' : '');
+  layer.dataset.delta = paid;
+  layer.dataset.player = player;
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.left = endX - table.left + 'px';
+  layer.style.top = endY - table.top + 'px';
+
+  // A small stack is a visual cue. The number is the exact incremental payment.
+  const count = Math.min(6, 1 + Math.floor(Math.log2(paid)));
+  const tone = paid >= 25 ? 'gold' : paid >= 5 ? 'red' : 'blue';
+  layer.innerHTML = '<div class="chip-pile">' +
+    Array.from({
+      length: count
+    }, (_, k) => '<i class="coin ' + tone + '" style="--level:' + k + '"></i>').join('') +
+    '</div><b>+' + paid + '</b>';
+  // Keep any blind or earlier bet on the felt until the new chips arrive.
+  const prior = snapshot.contributed[player] - paid;
+  const coin = mark.querySelector('.coin');
+  const color = coin.className;
+  if (prior > 0) {
+    mark.lastChild.textContent = prior;
+    coin.className = 'coin ' + (prior <= 2 ? 'blue' : 'red');
+  } else mark.style.visibility = 'hidden';
+  $('table').append(layer);
+  const pose = (f, k) => 'translate(-50%,-50%) translate(' + dx * f + 'px,' + dy * f + 'px) scale(' + k + ')';
+  const tween = layer.animate([{
+    transform: pose(1, .83),
+    opacity: 0,
+    easing: 'ease-out'
+  }, {
+    transform: pose(.9, 1),
+    opacity: 1,
+    offset: .12,
+    easing: 'cubic-bezier(.25,.04,.19,1)'
+  }, {
+    transform: pose(-.02, 1.03),
+    offset: .79,
+    easing: 'ease-out'
+  }, {
+    transform: pose(0, 1),
+    opacity: 1
+  }], {
+    duration,
+    fill: 'both'
+  });
+  layer.querySelectorAll('.coin').forEach((coin, k) => {
+    const spread = (k % 2 ? -1 : 1) * (count - k) * .045;
+    coin.animate([{
+      transform: 'translateX(' + spread + 'em) rotate(-38deg)'
+    }, {
+      transform: 'translateX(' + (-spread / 2) + 'em) rotate(8deg)',
+      offset: .7
+    }, {
+      transform: 'translateX(0) rotate(0deg)'
+    }], {
+      duration,
+      fill: 'both'
+    });
+  });
+  return () => {
+    tween.cancel();
+    layer.remove();
+    coin.className = color;
+    mark.lastChild.textContent = snapshot.contributed[player];
+    mark.style.visibility = '';
+  };
+}
+
+function motionEnabled() {
+  return !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    !!Element.prototype.animate && !document.hidden;
+}
+
+// Only animate accepted chips. Calls that close a street and raises that win
+// immediately still have their own payment in the log before the next deal.
+async function replayBets(old, result, fresh) {
+  if (!motionEnabled() || !result.hand) return old;
+  const frames = wagerFrames(old, result, fresh).filter(f => f.paid > 0);
+  if (fresh && frames.length) $('round').textContent = '第 ' + result.hand + ' 手';
+  let prior = old;
+  for (const frame of frames) {
+    if (!motionEnabled()) break;
+    const {
+      snapshot,
+      parsed,
+      player
+    } = frame;
+    drawSeats(parsed, fresh && prior === old, snapshot);
+    drawLog(parsed, snapshot);
+    drawBoard(parsed, prior, false, {
+      ...snapshot,
+      pot: snapshot.pot - frame.paid
+    });
+    const duration = player === '你' ? 585 : Math.max(145, Math.min(310, 1200 / frames.length));
+    const finish = chipFlight(frame, duration);
+    if (finish) {
+      try {
+        await new Promise(resolve => setTimeout(resolve, duration));
+      } finally {
+        finish();
+      }
+      drawBoard(parsed, snapshot, false, snapshot);
+      if (sound) chime();
+      await new Promise(resolve => setTimeout(resolve, player === '你' ? 95 : 48));
+    }
+    prior = {
+      ...snapshot,
+      commitment: result.commitment
+    };
+  }
+  return prior;
+}
+
 async function replayFold(old, result) {
-  const frames = foldFrames(old, result);
+  const frames = actionFrames(old, result, result.log.findIndex(line => /^你 [A-Z]+ 弃牌$/.test(line)));
   if (!frames.length) return false;
   const controls = $('controls');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -357,7 +524,9 @@ async function replayFold(old, result) {
       drawSeats(parsed, false, snapshot);
       drawBoard(parsed, frames[i - 1].snapshot, false, snapshot);
       drawLog(parsed, snapshot);
-      await pause(delay * speed);
+      const finish = chipFlight(frames[i], delay * speed * .84);
+      try { await pause(delay * speed); }
+      finally { finish?.(); }
     }
     if (!skip) {
       $('foldLine').textContent = result.pots.map(p => p.won_by.join('、') + ' 赢得 ' + p.chips).join(' · ');
@@ -382,17 +551,21 @@ async function sync(op = 'show', params = {}) {
   const old = state;
   try {
     let res = await api(op, params);
+    let previous = old;
     if (op === 'act' && params.action === 'fold' && res.done &&
         old?.commitment === res.commitment) {
       // The server has settled exactly one hand. Playback is presentation only.
       const next = await replayFold(old, res);
       if (next && res.stacks['你'] > 0) res = await api('start');
+    } else if ((op === 'act' && old?.commitment === res.commitment) ||
+               (op === 'start' && old?.commitment !== res.commitment)) {
+      previous = await replayBets(old, res, op === 'start');
     }
     state = res.last_result || res;
     if (res.active === false) book = res;
     else if (op === 'show' || state.done || !book || op === 'start' || state.hand !== old?.hand) book = await api('balance');
-    render(params.action === 'fold' && state.done ? state : old);
-    if (op !== 'show') chime(state.done && state.net > 0);
+    render(params.action === 'fold' && state.done ? state : previous);
+    if (op !== 'show' && (previous === old || state.done)) chime(state.done && state.net > 0);
     lastTime = Date.now();
   } catch (err) {
     // Never repeat a possibly committed action. Ask the engine for the current turn.

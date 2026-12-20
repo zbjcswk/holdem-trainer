@@ -1749,6 +1749,50 @@ progress {
 }
 
 
+/* Chips travel from a seat to its own bet marker in table coordinates. */
+.chip-flight {
+  position: absolute;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: .38em;
+  font-size: clamp(13px, 1.56 * var(--unit), 19px);
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 .2em .18em #00171270);
+}
+.chip-flight.my-push {
+  font-size: clamp(16px, 1.98 * var(--unit), 23px);
+}
+.chip-pile {
+  width: 1.58em;
+  height: 1.58em;
+  position: relative;
+  transform: scaleY(.81);
+}
+.chip-pile .coin {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  left: 0;
+  bottom: calc((var(--level) - 1) * .145em);
+  border-width: 1.35px;
+}
+.chip-pile .coin:after {
+  content: '';
+  position: absolute;
+  inset: 23%;
+  border: 1px dashed #ffffff93;
+  border-radius: 50%;
+}
+.chip-flight b {
+  padding: .17em .45em;
+  border: 1px solid #ffdf9f91;
+  border-radius: .62em;
+  background: #11221ef0;
+  color: #ffe2a8;
+  font: 700 1em/1.24 'Segoe UI', sans-serif;
+}
 /* A two-sided card flipped above the felt and slid into the discard pile. */
 .flying-cards {
   position: absolute;

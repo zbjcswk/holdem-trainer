@@ -1,8 +1,10 @@
 # Hold’em Trainer · 德州扑克实战陪练
 
-在 Codex 里坐上六人桌。你只管决定过牌、下注、跟注、加注或弃牌，程序负责发牌、对手行动、边池与结算。每手结束后，陪练会结合你当时能看到的信息复盘一次决策。
+在浏览器里打开 **River Poker**，也可以用 Codex 对话练习。两个入口共用同一套六人桌引擎，程序负责发牌、对手行动、边池与结算。网页提供牌局记录、下注滑块、战绩和结算重放，Codex 还能用当时已知的信息讨论每手决策。
 
 **虚拟筹码 · 盲注 1/2 · 每人 200 起步 · Python 3.9+ · 只用标准库**
+
+![River Poker 在模拟牌桌上展示公共牌区域、当前手牌、行动记录和下注控制](docs/table.png)
 
 一个 [Codex Skill](skills/holdem-trainer/SKILL.md) 包含两张牌桌。新开桌时未指定桌名，默认进入 **13桌**。阿尔法咖喱桌自带两套训练好的策略，练习时用 CPU 即可，无需下载模型或连接训练服务器。
 
@@ -11,7 +13,28 @@
 | `$holdem-trainer 开13桌` | 五种对手风格，使用规则和抽样估计 | `holdem.py` |
 | `$holdem-trainer 开阿尔法咖喱桌` | 翻前使用强化学习策略，翻牌、转牌和河牌结合 PPO 与原有打法 | `holdem_postflop.py` |
 
-## 安装
+## 在浏览器中玩
+
+**Windows 快速启动**　[下载 ZIP](https://github.com/zbjcswk/holdem-trainer/archive/refs/heads/main.zip)，完整解压，双击 `play.cmd`。需要已安装 Python 3 和 `py` 启动器。程序会自动选择本机端口，在浏览器打开牌桌。存档位于解压目录下的 `practice`。打牌时保持终端打开，按 Ctrl+C 可停止服务。
+
+**接续原有牌局**　使用开局时相同的 Python 版本和练习目录。已安装 Skill 时可告诉 Codex「用 $holdem-trainer 打开网页版」。也可在仓库根目录运行以下命令，将 `--state-dir` 后的路径换为原练习目录。
+
+```powershell
+py -3 -X utf8 -B skills/holdem-trainer/scripts/web_server.py --state-dir "./practice" --open
+```
+
+```sh
+python3 -X utf8 -B skills/holdem-trainer/scripts/web_server.py --state-dir ./practice --open
+```
+
+服务仅监听本机。默认访问 [本地牌桌](http://127.0.0.1:8765/)，端口被占用时可追加 `--port 0` 并使用终端显示的地址。浏览器只加载本地资源，直接双击 HTML 无法启动牌局。
+
+- 左上角切换牌桌，点击「开始发牌」开局。刷新会恢复当前决策。若想指定牌桌，可在网址末尾加 `?table=alpha` 或 `?table=13`。
+- 按 **F** 弃牌、**C** 过牌或跟注、**R** 按所选金额下注或加注。加注显示本轮累计投入，全下前需确认。
+- 点击「本手回顾」查看行动和底池赔率，点击「封牌」核验并复制凭据。网页服务进程临时保留上一手的结算，到下一手、补码或服务退出为止。不要同时在网页和终端操作一手牌。
+- 「训练」显示当前实战策略。如果有自己的训练数据，可传入 `--training-file <本地状态 JSON 路径>`，每 10 秒读取一次进度。支持 `state`、`hands`、`target`、`epoch`、`steps`、`speed`、`synced_at`（Unix 秒）等字段。公开安装包不含远程连接配置。
+
+## 安装 Codex Skill
 
 ### 用 GitHub 仓库地址安装
 
@@ -29,7 +52,7 @@
 python3 install.py
 ```
 
-本地安装器默认将 11 个文件复制到 `~/.agents/skills/holdem-trainer`。只在某个项目使用时，可以在那个项目内运行 `python3 /path/to/install.py --skills-dir .agents/skills`。
+本地安装器默认将 Skill、网页资源和两套策略复制到 `~/.agents/skills/holdem-trainer`。只在某个项目使用时，可以在那个项目内运行 `python3 /path/to/install.py --skills-dir .agents/skills`。
 
 **更新已有安装**时，先结算各桌未完的手牌，将旧版 Skill 移到技能目录之外备份，再用原方式安装。安装器遇到同名目录会停止。练习目录中的牌局存档可以保留。
 
@@ -107,6 +130,8 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 ## English quick start
+
+On Windows with Python installed, extract the repository and double-click `play.cmd`. On other systems, run `python3 -B skills/holdem-trainer/scripts/web_server.py --state-dir ./practice --open`. The web UI runs on localhost in Chinese. Use the same folder and Python version to resume.
 
 Run `python3 install.py` from the extracted repository. In a separate practice workspace, try “Use $holdem-trainer to start 阿尔法咖喱桌. Speak English, pause for my decisions, and review each hand after it ends.”
 

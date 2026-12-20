@@ -18,6 +18,18 @@ FILES = (
     "scripts/holdem_postflop.py",
     "scripts/post_policy.py",
     "scripts/post_policy.json",
+    "scripts/web_server.py",
+    "scripts/web/index.html",
+    "scripts/web/style.css",
+    "scripts/web/app.js",
+    "scripts/web/mark.svg",
+    "scripts/web/back.svg",
+    "scripts/web/felt.svg",
+    "scripts/web/bear.svg",
+    "scripts/web/fox.svg",
+    "scripts/web/panda.svg",
+    "scripts/web/tiger.svg",
+    "scripts/web/wolf.svg",
 )
 
 

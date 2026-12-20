@@ -1,4 +1,4 @@
 interface:
   display_name: "德州扑克实战陪练"
-  short_description: "六人德州扑克陪练，可选13桌或阿尔法咖喱桌，支持续玩和逐手复盘"
+  short_description: "在网页或对话中练习六人德州，支持13桌、阿尔法咖喱桌和逐手复盘"
   default_prompt: "用 $holdem-trainer 开13桌，行动前不给提示，每手结束后简短复盘。"

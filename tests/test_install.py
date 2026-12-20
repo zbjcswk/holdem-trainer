@@ -16,6 +16,10 @@ FILES = {
     "scripts/holdem.py", "scripts/game.py", "scripts/players.py", "scripts/table.py",
     "scripts/sixmax_policy.py", "scripts/policy.json",
     "scripts/holdem_postflop.py", "scripts/post_policy.py", "scripts/post_policy.json",
+    "scripts/web_server.py", "scripts/web/index.html", "scripts/web/app.js",
+    "scripts/web/style.css", "scripts/web/mark.svg", "scripts/web/back.svg",
+    "scripts/web/felt.svg", "scripts/web/bear.svg", "scripts/web/fox.svg",
+    "scripts/web/panda.svg", "scripts/web/tiger.svg", "scripts/web/wolf.svg",
 }
 PRE = "86f47c49c97900c5a048345c9c0537d7f01e875fdc477ce20ccef640c3104e68"
 POST = "9b6f3e070f4bbf9892ad5642f9709c0ccf90e93c8eae3841bc833b7093e10f4b"

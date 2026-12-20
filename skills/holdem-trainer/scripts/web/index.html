@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>River Poker · 德州陪练</title>
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css"><script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="mark.svg" alt="">River<span>POKER</span></div>
+  <nav>
+    <button id="play" class="current"><i data-icon="table"></i>牌桌</button>
+    <button id="stats"><i data-icon="chart"></i>战绩</button>
+    <button id="training"><i data-icon="cpu"></i>训练<span id="live"></span></button>
+  </nav>
+  <div class="tools">
+    <button id="logOpen" class="icon compact" aria-label="行动记录"><i data-icon="history"></i></button>
+    <button id="audio" class="icon" title="音效" aria-label="音效"></button>
+    <button id="help" class="icon" title="玩法与快捷键" aria-label="玩法与快捷键"><i data-icon="help"></i></button>
+    <button id="full" class="icon" title="全屏" aria-label="切换全屏"><i data-icon="full"></i></button>
+  </div>
+</header>
+<main>
+  <section id="playArea">
+    <div class="tablebar">
+      <button id="switch" title="切换牌桌"><i data-icon="layers"></i><span id="tableName"></span><i data-icon="down"></i></button>
+      <span id="round"></span><span class="divider"></span><span id="blind">盲注 1 / 2</span>
+      <button id="seal" title="封牌与核验"><i data-icon="shield"></i><span>封牌</span></button>
+    </div>
+    <div class="arena">
+      <div id="table">
+        <div class="felt"><div class="stitch"></div></div>
+        <div id="board"></div><div id="seats"></div>
+      </div>
+    </div>
+    <div id="controls"><div class="center muted">连接本地牌桌…</div></div>
+  </section>
+  <aside>
+    <div class="loghead"><i data-icon="history"></i>行动记录<button class="icon" id="refresh" aria-label="刷新牌桌" title="刷新牌桌"><i data-icon="refresh"></i></button></div>
+    <section id="history" aria-live="polite"></section>
+    <div class="summary">
+      <button id="toStats">本桌战绩<i data-icon="right"></i></button>
+      <div id="mini"></div>
+    </div>
+    <div class="foot"><span><b></b>本地牌桌</span><span>虚拟筹码</span></div>
+  </aside>
+</main>
+<dialog id="popup"><div class="title"><h2></h2><button id="close" class="icon" aria-label="关闭"><i data-icon="close"></i></button></div><div id="content"></div></dialog>
+<div id="toast" role="alert" hidden></div>
+</body></html>

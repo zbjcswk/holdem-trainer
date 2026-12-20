@@ -1,11 +1,15 @@
 ---
 name: holdem-trainer
-description: "在对话中进行六人桌无限注德州扑克虚拟筹码训练。支持“开13桌”和“开阿尔法咖喱桌”、继续牌局、执行下注、核验封牌、逐手复盘和十手统计。Use for interactive six-max Texas Hold’em practice, resuming a saved table, or reviewing its hands. Only simulated play."
+description: "六人桌无限注德州扑克虚拟筹码训练。支持在对话中开13桌、开阿尔法咖喱桌，或打开网页版德州陪练。可以继续牌局、执行下注、核验封牌、逐手复盘和查看统计。Use for interactive six-max Texas Hold’em practice in chat or the local web UI, resuming a saved table, or reviewing its hands. Only simulated play."
 ---
 
 # 德州扑克实战陪练
 
 用用户的语言主持牌局。默认实战模式，行动前只展示牌桌和合法动作，结算后简评。用户要求教学时再解释思路。只使用虚拟筹码。
+
+## 网页版
+
+用户想打开网页时，从练习目录启动 `python3 -X utf8 -B "<本技能目录>/scripts/web_server.py" --state-dir "<练习目录>" --open`，Windows 可用 `py -3`。保留服务进程并给出它打印的本机链接。如果默认端口被占用，先核实是否为本桌已启动的服务，否则用 `--port 0`。已指定桌名时可在链接后加 `?table=alpha` 或 `?table=13`。网页和对话使用同一个练习目录及 Python 版本。打开页面不会自动发牌。用户从网页回到对话时先用 `show` 确认当前回合。
 
 ## 运行
 

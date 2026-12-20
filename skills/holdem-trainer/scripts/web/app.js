@@ -470,8 +470,10 @@ async function replayFold(old, result) {
   controls.innerHTML =
     '<div class="bigrow"><div class="foldNotes" aria-live="polite"><small>你已弃牌 · 快速播放</small><b id="foldLine">收牌中…</b></div>' +
     '<button class="primary" id="skipFold"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M1 3v14l9-7zm9 0v14l9-7z"/></svg>' +
-    (canStart ? '快进到下一手' : '快进至结算') + '</button></div>';
+    '快进到亮牌</button>' + (canStart ?
+      '<button class="secondary" id="skipNext">快进到下一手</button>' : '') + '</div>';
   let skip = false,
+    next = false,
     wake;
   const pause = ms => new Promise(resolve => {
     const timeout = setTimeout(resolve, ms);
@@ -480,17 +482,20 @@ async function replayFold(old, result) {
       resolve();
     };
   });
-  const advance = () => {
+  const finish = startNext => {
     if (skip) return;
     skip = true;
+    next = startNext;
     $('skipFold').disabled = true;
-    $('foldLine').textContent = canStart ? '正在发下一手…' : '正在结算…';
+    if (canStart) $('skipNext').disabled = true;
+    $('foldLine').textContent = next ? '正在发下一手…' : '正在亮牌…';
     wake?.();
   };
   const shortcut = e => {
-    if (e.key === 'ArrowRight' && !e.repeat && !$('popup').open) advance();
+    if (e.key === 'ArrowRight' && !e.repeat && !$('popup').open) finish(false);
   };
-  $('skipFold').onclick = advance;
+  $('skipFold').onclick = () => finish(false);
+  if (canStart) $('skipNext').onclick = () => finish(true);
   $('skipFold').title = '快捷键 →';
   document.addEventListener('keydown', shortcut);
   try {
@@ -532,7 +537,7 @@ async function replayFold(old, result) {
       $('foldLine').textContent = result.pots.map(p => p.won_by.join('、') + ' 赢得 ' + p.chips).join(' · ');
       await pause(550);
     }
-    return skip;
+    return next;
   } finally {
     layer.remove();
     $('table').classList.remove('tossing');
@@ -561,7 +566,9 @@ async function sync(op = 'show', params = {}) {
                (op === 'start' && old?.commitment !== res.commitment)) {
       previous = await replayBets(old, res, op === 'start');
     }
-    state = res.last_result || res;
+    // A top-up changes the ledger, but does not start another hand.
+    const keepHand = res.active === false && old?.done && old.hand === res.last_completed;
+    state = res.last_result || (keepHand ? old : res);
     if (res.active === false) book = res;
     else if (op === 'show' || state.done || !book || op === 'start' || state.hand !== old?.hand) book = await api('balance');
     render(params.action === 'fold' && state.done ? state : previous);
@@ -723,8 +730,27 @@ function pendingSeats() {
   }));
 }
 
+// Only a settled hand carries the public receipt. Match the engine's two
+// six-card rounds by position, independently of the hero's screen location.
+function settledHands(s) {
+  if (s.done !== true || !s.proof || s.seats?.length !== 6) return null;
+  const deck = s.proof.split('|')[2];
+  if (!/^(?:[2-9TJQKA][shdc]){52}$/.test(deck)) return null;
+  const faces = deck.slice(0, 24).match(/../g).map(([rank, suit]) =>
+    (rank === 'T' ? '10' : rank) + '♠♥♦♣'['shdc'.indexOf(suit)]);
+  const hands = {};
+  for (const {name, position} of s.seats) {
+    const index = positions.indexOf(position);
+    if (index < 0) return null;
+    hands[name] = faces[index] + ' ' + faces[index + 6];
+  }
+  return hands['你'] === s.hole ? hands : null;
+}
+
 function drawSeats(log, newHand, s = state) {
   const seats = s.seats || pendingSeats();
+  const hands = settledHands(s);
+  $('seats').classList.toggle('revealed', !!hands);
   const heroPos = positions.indexOf(seats.find(x => x.name === '你').position);
   $('seats').innerHTML = seats.map(({
     name,
@@ -743,7 +769,7 @@ function drawSeats(log, newHand, s = state) {
     ].includes(last?.move) ? last?.move : '';
     if (!stack && !s.done && s.hand && !out) tag = '全下';
     if (s.done && !win && !out) tag = me ? '已结算' : '摊牌';
-    const cards = me ? (!out && s.hole) : log.shown[name];
+    const cards = hands ? hands[name] : me ? (!out && s.hole) : log.shown[name];
     const front = cards ? cardlist(cards).map(c => card(c, newHand)).join('') : '';
     const badge = '<span class="badge ' + (position === 'BTN' ? 'dealer' : '') + '">' + (position ===
       'BTN' ? 'D' : position) + '</span>';
@@ -761,7 +787,7 @@ function drawSeats(log, newHand, s = state) {
       '" ' + at(seatXY[i]) + ' title="' + name + ' · ' + position + ' · ' + style + '">' + avatar +
       '<div class="plate">' + badge + '<b>' + name + '</b><strong>' + stack + '</strong></div>' + (tag ?
         '<span class="tag ' + (hot ? 'hot' : '') + '">' + tag + '</span>' : '') + '</div>' + chip;
-  }).join('') + (log.fold.has('你') ?
+  }).join('') + (!hands && log.fold.has('你') ?
     '<div class="muck" aria-hidden="true"><img alt="" src="back.svg"><img alt="" src="back.svg"></div>' : '');
 }
 
@@ -1057,7 +1083,7 @@ $('stats').onclick = $('toStats').onclick = () => {
     '</tbody></table>');
 };
 $('help').onclick = () => pop('help', '玩法与快捷键',
-  '<p>六人无限注，盲注 1 / 2。每人起始 200 枚虚拟筹码，D 标记庄位。将鼠标停在头像上查看位置与风格。</p><h3>轮到你时</h3><p><kbd>F</kbd> 弃牌　<kbd>C</kbd> 过牌或跟注　<kbd>R</kbd> 下注或加注</p><h3>弃牌后</h3><p>剩余行动会快速播放。点击「快进到下一手」或按 <kbd>→</kbd> 可以跳过播放，直接发下一手。若要保留凭据，请等播放结束后复制。</p><h3>选择金额</h3><p>加注显示本轮投入的目标总额，包含已经投入的筹码。按底池比例选择时先计算跟注后的底池，再加上该比例的筹码。全下需二次确认。</p><h3>续局与核验</h3><p>关闭网页会保留进行中的牌局。用同一练习目录和同一 Python 版本即可继续。结算后可重放，进入下一手前请复制需要保留的凭据。不要同时在两个窗口行动。</p>'
+  '<p>六人无限注，盲注 1 / 2。每人起始 200 枚虚拟筹码，D 标记庄位。将鼠标停在头像上查看位置与风格。</p><h3>轮到你时</h3><p><kbd>F</kbd> 弃牌　<kbd>C</kbd> 过牌或跟注　<kbd>R</kbd> 下注或加注</p><h3>弃牌与亮牌</h3><p>弃牌后会快速播放剩余行动。按 <kbd>→</kbd> 或点「快进到亮牌」直接查看结算。六个人的底牌都会亮出，包括已弃牌者的底牌。点击「下一手」再发牌。也可在播放中点「快进到下一手」直接跳过。</p><h3>选择金额</h3><p>加注显示本轮投入的目标总额，包含已经投入的筹码。按底池比例选择时先计算跟注后的底池，再加上该比例的筹码。全下需二次确认。</p><h3>续局与核验</h3><p>关闭网页会保留进行中的牌局。用同一练习目录和同一 Python 版本即可继续。结算后可重放，进入下一手前请复制需要保留的凭据。不要同时在两个窗口行动。</p>'
   );
 
 let trainingOffline = false, pollId = 0;

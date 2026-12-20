@@ -566,7 +566,7 @@ main {
   font-weight: 700
 }
 
-.seat.out .face {
+.seat.out .portrait {
   filter: grayscale(.73) brightness(.67)
 }
 
@@ -1921,8 +1921,8 @@ progress {
   transform: translateY(.13em) rotate(13deg);
 }
 #controls.watching[aria-busy=true] { opacity: 1; pointer-events:auto }
-#controls.watching .bigrow { gap:clamp(20px,7vw,110px) }
-#skipFold { font-size:16px; flex:0 0 auto; min-width:180px }
+#controls.watching .bigrow { gap:14px }
+#skipFold, #skipNext { font-size:16px; flex:0 0 auto; min-width:154px }
 .foldNotes { min-width:210px }
 .foldNotes b { display:block; font-size:18px; margin-top:5px }
 @media(max-width:720px) {
@@ -1930,9 +1930,64 @@ progress {
   .muck img { width:2.8em; height:3.92em }
   .muck img+img { margin-left:-1.5em }
   #controls.watching .bigrow { gap:12px }
-  .foldNotes { min-width:120px; flex:1 }
+  .foldNotes { min-width:120px; flex:1 0 100%; text-align:center }
   .foldNotes b { font-size:14px }
-  #skipFold { font-size:14px; padding:0 9px; min-width:136px }
+  #skipFold, #skipNext { font-size:14px; padding:0 7px; min-width:126px; height:42px }
+}
+
+/* Keep folded players' cards bright. Mirror the groups near the edges
+   so that each pair stays distinct from the board and adjacent seats. */
+.revealed .shown {
+  left: 99%;
+  bottom: 9%;
+  right: auto;
+  gap: .24em;
+  font-size: 1em;
+  z-index: 1
+}
+.revealed :is(.s2, .s5) .shown {
+  left: auto;
+  right: 99%
+}
+.revealed .shown .card {
+  width: 3.42em;
+  height: 4.94em;
+  font-size: 1em;
+  border-radius: .45em
+}
+.revealed .shown .corner {
+  position: static;
+  font-size: 2.15em;
+  line-height: 1.05;
+  letter-spacing: -.03em
+}
+.revealed .shown .corner em { font-size: .94em }
+.revealed .shown big { display: none }
+.revealed .win .card {
+  border-color: #ffd477;
+  box-shadow: 0 0 0 .1em #f5bb58, 0 .22em .85em #d987383d
+}
+#table:has(.revealed) .street { display: none }
+@media (min-width:721px) {
+  .revealed .pocket { font-size: min(1.17em, 1.85cqh) }
+  #table:has(.revealed) .pot { bottom: 64% }
+}
+@media (min-width:721px) and (max-height:620px) {
+  .revealed .s3 .tag { left: calc(100% + .55em); top: auto; bottom: 0 }
+}
+@media (max-width:720px) {
+  #table:has(.revealed) .cards { font-size: min(1.72cqw, 1.36cqh) }
+  .revealed .seat .shown {
+    right: auto;
+    left: 50%;
+    bottom: 102%;
+    transform: translateX(-50%)
+  }
+  .revealed .seat.s3 .shown {
+    bottom: 10%;
+    left: 103%;
+    transform: none
+  }
 }
 @media(prefers-reduced-motion:reduce) {
   * {

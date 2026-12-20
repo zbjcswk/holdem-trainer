@@ -27,6 +27,7 @@ FILES = (
     "scripts/web/felt.svg",
     "scripts/web/bear.svg",
     "scripts/web/fox.svg",
+    "scripts/web/chen.jpg",
     "scripts/web/panda.svg",
     "scripts/web/tiger.svg",
     "scripts/web/wolf.svg",

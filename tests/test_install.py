@@ -19,6 +19,7 @@ FILES = {
     "scripts/web_server.py", "scripts/web/index.html", "scripts/web/app.js",
     "scripts/web/style.css", "scripts/web/mark.svg", "scripts/web/back.svg",
     "scripts/web/felt.svg", "scripts/web/bear.svg", "scripts/web/fox.svg",
+    "scripts/web/chen.jpg",
     "scripts/web/panda.svg", "scripts/web/tiger.svg", "scripts/web/wolf.svg",
 }
 PRE = "86f47c49c97900c5a048345c9c0537d7f01e875fdc477ce20ccef640c3104e68"

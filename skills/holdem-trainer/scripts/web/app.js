@@ -1093,8 +1093,21 @@ const rate = v => hasValue(v) ? sign(v.toFixed(2)) : '—';
 const timestamp = v => hasValue(v) ? v * 1000 : Date.parse(v);
 const activeJob = d => ['starting', 'training', 'evaluating'].includes(d?.state);
 
+const trainingPhases = {
+  phase3: {
+    name: '第三阶段', title: '翻后 PPO',
+    arms: {control: '原方案对照', aligned: '实战规则对齐', bb: '按大盲计分'}
+  },
+  phase4: {
+    name: '第四阶段', title: '翻后训练',
+    arms: {range: '手牌范围估计', plan: '跨轮下注规划', league: '自我博弈联赛'}
+  }
+};
+const phaseInfo = d => Object.hasOwn(trainingPhases, d?.stage) ? trainingPhases[d.stage] : null;
+
 function trainingTitle() {
-  if (training?.stage === 'phase3') return '第三阶段 · 翻后 PPO';
+  const phase = phaseInfo(training);
+  if (phase) return phase.name + ' · ' + phase.title;
   return training?.enabled && training?.target ? '第二阶段 · 翻后 PPO' : '训练进度';
 }
 
@@ -1126,20 +1139,24 @@ function trainingResult(d, key, label) {
     count(d[key + '_n']) + ' 组配对</small><small>' + interval + '</small></div></div>';
 }
 
-function phaseThree(d) {
-  const names = {control: '原方案对照', aligned: '实战规则对齐', bb: '按大盲计分'};
-  const branch = Object.hasOwn(names, d.arm) ? names[d.arm] : '';
+function branchTraining(d, phase) {
+  const branch = Object.hasOwn(phase.arms, d.arm) ? phase.arms[d.arm] : '';
   const holdout = d.evaluating_holdout === true;
+  const evaluating = d.state === 'evaluating';
   const valid = count(d.eval_done) + ' / ' + count(d.eval_total);
-  const progress = d.state === 'evaluating' ? trainingMeter(holdout ? '独立终验' : '本轮验证',
+  const progress = evaluating ? trainingMeter(holdout ? '独立终验' : '本轮验证',
     d.eval_hands, d.eval_target, '组') : '';
-  const overview = '<div class="metrics">' + metric('累计更新', count(d.steps)) +
-    metric('训练手数 / 秒', hasValue(d.speed) ? fmt(Math.round(d.speed)) : '—') +
-    metric('候选验证次数', valid) + '</div>';
-  if (!branch || holdout || d.state === 'finished') return overview + progress;
+  const remaining = hasValue(d.eval_target) && hasValue(d.eval_hands)
+    ? fmt(Math.max(0, d.eval_target - d.eval_hands)) + ' 组' : '—';
+  const current = evaluating ? metric('本轮剩余', remaining) :
+    metric('训练手数 / 秒', hasValue(d.speed) ? fmt(Math.round(d.speed)) : '—');
+  const overview = (evaluating ?
+    '<p>评测期间按组更新，训练手数暂时不变。</p>' + progress : '') +
+    '<div class="metrics">' + metric('累计更新', count(d.steps)) + current + metric('候选验证次数', valid) + '</div>';
+  if (!branch || holdout || d.state === 'finished') return overview;
   return overview + '<div class="train-line"><b>' + branch + '</b><small>种子 ' + count(d.seed_index) +
     ' / 3　轮次 ' + count(d.round) + ' / 2</small></div>' +
-    trainingMeter('本分支', d.arm_hands, d.arm_target, '手') + progress;
+    trainingMeter('本分支', d.arm_hands, d.arm_target, '手');
 }
 
 function phaseTwo(d) {
@@ -1152,9 +1169,9 @@ function phaseTwo(d) {
 
 function trainingBody() {
   const d = training || {};
-  const third = d.stage === 'phase3';
-  const deployed = third && d.state === 'finished' && d.passed === true && d.deployed === true;
-  const version = deployed ? '第三阶段' : '第一阶段';
+  const phase = phaseInfo(d);
+  const deployed = phase && d.state === 'finished' && d.passed === true && d.deployed === true;
+  const version = deployed ? phase.name : '第一阶段';
   const current = '<span>阿尔法咖喱桌 · 现役' + version + '</span>';
   const warning = syncWarning(d);
   const notice = warning ? '<p class="train-warning" role="status">' + warning + '</p>' : '';
@@ -1174,12 +1191,12 @@ function trainingBody() {
   const tone = running() ? 'positive' : d.state === 'failed' ? 'negative' : '';
   const stamp = v => hasValue(timestamp(v)) ? new Date(timestamp(v)).toLocaleString('zh-CN', {hour12:false}) : '—';
   let gate = '候选策略须通过独立终验后才能用于实战。';
-  if (third && d.state === 'finished') {
+  if (phase && d.state === 'finished') {
     if (d.passed === false) gate = '独立终验未通过，保留现役策略。';
-    if (d.passed === true) gate = deployed ? '独立终验通过，第三阶段策略已启用。' :
+    if (d.passed === true) gate = deployed ? '独立终验通过，' + version + '策略已启用。' :
       d.deployed === false ? '独立终验通过，尚未部署。' : '独立终验通过，等待确认部署状态。';
   }
-  const criteria = third ? '终验要求收益增量的 95% 区间下界高于 0，两类对手的平均增量均为正，且各角色无显著退步。' :
+  const criteria = phase ? '终验要求收益增量的 95% 区间下界高于 0，两类对手的平均增量均为正，且各角色无显著退步。' :
     '翻前策略和翻后 PPO 各训练了 600 万手。';
   const latest = hasValue(d.latest_hands) ? '最近验证 · ' + fmt(d.latest_hands / 10000) + ' 万手' : '最近验证';
   const results = trainingResult(d, 'latest', latest) + trainingResult(d, 'holdout', '独立终验');
@@ -1187,7 +1204,7 @@ function trainingBody() {
   return '<div class="training-panel">' + notice +
     '<div class="train-line"><strong class="' + tone + '">' + label + '</strong><small>' + esc(d.gpu || '') +
     '</small></div>' + trainingMeter('累计训练', d.hands, d.target, '手') +
-    (third ? phaseThree(d) : phaseTwo(d)) +
+    (phase ? branchTraining(d, phase) : phaseTwo(d)) +
     '<div class="train-policy">' + current + '<p>' + gate + '</p></div>' +
     (results || best ? '<div class="train-line"><small>相对第一阶段的收益增量</small>' + best + '</div>' + results : '') +
     '<p class="train-criteria">' + criteria + '</p><div class="train-line train-stamp"><small>训练机更新 ' +

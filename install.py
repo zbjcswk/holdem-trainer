@@ -13,6 +13,12 @@ FILES = (
     "scripts/table.py",
     "scripts/players.py",
     "scripts/game.py",
+    "scripts/holdem_rl.py",
+    "scripts/sixmax_policy.py",
+    "scripts/policy.json",
+    "scripts/holdem_postflop.py",
+    "scripts/post_policy.py",
+    "scripts/post_policy.json",
 )
 
 

@@ -1,0 +1,2 @@
+# Replay fingerprints include the raw bytes of the Python engine and policies.
+skills/holdem-trainer/** text eol=lf

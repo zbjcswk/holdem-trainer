@@ -1,6 +1,6 @@
 ---
 name: holdem-trainer
-description: "在对话中进行六人桌无限注德州扑克虚拟筹码训练。用于开桌、继续牌局、执行下注、核验封牌、逐手复盘和十手统计。Use for interactive six-max Texas Hold’em practice, resuming a saved table, or reviewing its hands. Only simulated play."
+description: "在对话中进行六人桌无限注德州扑克虚拟筹码训练。支持经典桌、翻前强化学习桌和翻后 PPO 自我博弈桌。用于开桌、继续牌局、执行下注、核验封牌、逐手复盘和十手统计。Use for interactive six-max Texas Hold’em practice, resuming a saved table, or reviewing its hands. Only simulated play."
 ---
 
 # 德州扑克实战陪练
@@ -9,7 +9,15 @@ description: "在对话中进行六人桌无限注德州扑克虚拟筹码训练
 
 ## 运行
 
-用工具调用本 Skill 的 `scripts/holdem.py`，路径按本文件位置解析。Python 3.9+，只用标准库。始终从用户的练习工作区调用，不能在安装目录内保存牌局。下文用 `$GAME` 表示脚本绝对路径，`$ROOM` 表示固定的练习目录（默认用当前工作区）。两者是示意变量，调用时用实际路径。Windows 可换用 `py -3`。
+按本文件位置解析脚本路径。`$GAME` 取当前桌的脚本。三个模式各有独立的手数、账本和存档。
+
+- **经典桌**用 `scripts/holdem.py`。没有指定模式的新桌仍用经典桌。
+- **翻前强化学习桌**用 `scripts/holdem_rl.py`。沿用“开强化学习桌”“RL 桌”“自我博弈版”“增强桌”等指令。正常筹码深度的翻前首次行动包含离线学习的开池、隔离加注和部分大盲防守策略，翻后使用原程序。
+- **翻后强化学习桌**用 `scripts/holdem_postflop.py`。用户明确说“开翻后强化学习桌”“PPO 桌”“翻后增强桌”“翻前翻后强化学习”时优先用此模式。翻前沿用上一模式，翻牌、转牌和河牌按角色混合冻结的 PPO 网络与原程序，部分大底池、短码及多人场景沿用原逻辑。无需 GPU 或联网。两种强化学习模式均不在对局中更新权重，不承诺均衡或真人胜率。
+- 开桌标明模式。继续、行动、复盘和核验沿用原入口。切换时在目标入口使用 show 或 start，禁止跨桌应用行动和回合编号。若续局上下文缺失，可分别用 show 查三桌，恢复唯一未结束的桌。多桌未结束且用户未指定时请用户选择。
+- 两个强化学习模式的首次发牌及结算都保留 `policy_sha256`，翻后强化学习桌还保留 `post_policy_sha256`。重放使用相同入口、程序、权重及 Python 版本。不得在私有存档中查找牌序。
+
+Python 3.9+，只用标准库。始终从用户的练习工作区调用，不能在安装目录内保存牌局。下文用 `$GAME` 表示脚本绝对路径，`$ROOM` 表示固定的练习目录（默认用当前工作区）。两者是示意变量，调用时用实际路径。Windows 可换用 `py -3`。
 
 ```sh
 python3 -B "$GAME" --state-dir "$ROOM" start

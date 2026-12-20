@@ -126,6 +126,8 @@ class Commands(unittest.TestCase):
             [
                 sys.executable,
                 "-B",
+                "-X",
+                "utf8",
                 str(SCRIPTS / "holdem.py"),
                 "--state-dir",
                 str(self.room),
@@ -180,9 +182,8 @@ class Commands(unittest.TestCase):
         # Deterministic shoe generation is confined to this test.
         book = app.initial()
         rng = random.Random(407)
-        with (
-            patch.object(app.secrets, "SystemRandom", return_value=rng),
-            patch.object(app.secrets, "token_hex", return_value="0" * 32),
+        with patch.object(app.secrets, "SystemRandom", return_value=rng), patch.object(
+            app.secrets, "token_hex", return_value="0" * 32
         ):
             for n in range(1, 11):
                 app.new_hand(book)

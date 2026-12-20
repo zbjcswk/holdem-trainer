@@ -1,4 +1,6 @@
 .holdem-trainer/
+.holdem-rl/
+.holdem-postflop/
 __pycache__/
 *.py[cod]
 .DS_Store

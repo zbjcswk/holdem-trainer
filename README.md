@@ -2,35 +2,47 @@
 
 在 Codex 里坐上六人桌。你只管决定过牌、下注、跟注、加注或弃牌，程序负责发牌、对手行动、边池与结算。每手结束后，陪练会结合你当时能看到的信息复盘一次决策。
 
-**虚拟筹码 · 盲注 1/2 · 每人 200 起步 · Python 3.9+ · 无第三方运行依赖**
+**虚拟筹码 · 盲注 1/2 · 每人 200 起步 · Python 3.9+ · 只用标准库**
+
+三种牌桌随同一个 [Codex Skill](skills/holdem-trainer/SKILL.md) 安装。两套训练好的策略都已包含，练习时用 CPU 即可，无需下载模型或连接训练服务器。
+
+| 直接发给 Codex | 对手策略 | 命令行入口 |
+| --- | --- | --- |
+| `$holdem-trainer 开翻后强化学习桌` | 翻前强化学习，翻牌、转牌和河牌结合 PPO 与原有打法 | `holdem_postflop.py` |
+| `$holdem-trainer 开强化学习桌` | 翻前在部分开池、隔离加注和大盲防守时使用学习策略，翻后沿用经典桌 | `holdem_rl.py` |
+| `$holdem-trainer 开经典桌` | 五种对手风格，使用规则和抽样估计。新开桌未指定模式时默认选它 | `holdem.py` |
 
 ## 安装
 
 ### 用 GitHub 仓库地址安装
 
-将本仓库的 GitHub 地址粘贴给 Codex，附上这句话即可。
+复制整行发给 Codex。安装完成后，在下一条消息里选择上表中的一种牌桌。
 
-> 请用 $skill-installer 从这个仓库安装 skills/holdem-trainer。
+```text
+请用 $skill-installer 安装 https://github.com/zbjcswk/holdem-trainer/tree/main/skills/holdem-trainer
+```
 
 ### 下载后本地安装
 
-解压仓库，在包含 `install.py` 的目录运行以下命令。Windows 可将 `python3` 换为 `py -3`。
+也可以[下载仓库 ZIP](https://github.com/zbjcswk/holdem-trainer/archive/refs/heads/main.zip)，解压后在包含 `install.py` 的目录运行以下命令。Windows 可将 `python3` 换为 `py -3 -X utf8`。两种安装方式任选其一。
 
 ```sh
 python3 install.py
 ```
 
-默认安装到 `~/.agents/skills/holdem-trainer`。仅复制六个运行文件。目标存在时安装器会停止，更新前请先结束未完牌局，再把原安装目录移到技能目录外备份。只在某个项目使用时，可以在那个项目内运行 `python3 /path/to/install.py --skills-dir .agents/skills`。
+本地安装器默认将 12 个文件复制到 `~/.agents/skills/holdem-trainer`。只在某个项目使用时，可以在那个项目内运行 `python3 /path/to/install.py --skills-dir .agents/skills`。
+
+**更新已有安装**时，先结算各桌未完的手牌，将旧版 Skill 移到技能目录之外备份，再用原方式安装。安装器遇到同名目录会停止。练习目录中的牌局存档可以保留。
 
 安装后在 Codex 中打开一个练习目录。没有识别到 Skill 时重启 Codex，详见 [OpenAI 的 Skill 使用与安装说明](https://developers.openai.com/codex/skills/)。
 
 ## 开始第一手
 
 ```text
-$holdem-trainer 开始实战，轮到我时停下。行动前不提示，结束后复盘。
+$holdem-trainer 开翻后强化学习桌，轮到我时停下。行动前不提示，结束后复盘。
 ```
 
-也可以说「我在学底池赔率，到我时先让我自己算，结算后再纠正」或「今天只打三手，然后总结」。暂停时直接说「先不玩了」。下次在同一练习目录输入 `$holdem-trainer 继续上次的牌局`。
+也可以说「我在学底池赔率，到我时先让我自己算，结算后再纠正」或「今天只打三手，然后总结」。暂停时直接说「先不玩了」。下次在同一练习目录输入 `$holdem-trainer 继续上次的翻后强化学习桌`。
 
 | 想做什么 | 对话示例 |
 | --- | --- |
@@ -45,7 +57,9 @@ $holdem-trainer 开始实战，轮到我时停下。行动前不提示，结束�
 
 ## 在练什么
 
-五位模拟对手分别采用偏紧、常规、紧凶、松凶和偏爱跟注的打法。他们根据自己的两张牌、公开牌面、下注历史、有效筹码和公开统计评估对手范围。这个模型采用启发式规则和抽样估计，未用真人对局数据校准。每十手会提供一组统计。胜负有随机性，复盘优先看当时的决策与可选行动。
+五位模拟对手分别采用偏紧、常规、紧凶、松凶和偏爱跟注的打法。他们根据自己的两张牌、公开牌面、下注历史、有效筹码和公开统计做决定。每十手会提供一组统计。
+
+翻前策略和翻后 PPO 网络各训练了 600 万手自我博弈。两套策略在练习时保持固定，各角色采用学习策略的频率不同。翻后有四人或更多人仍在牌局中、筹码较浅或底池较大时会保留经典打法。训练结果只反映模拟对手之间的表现，不能推断对真人的胜率。
 
 ### 封牌与复核
 
@@ -57,11 +71,20 @@ python3 -B skills/holdem-trainer/scripts/holdem.py verify 'COMMITMENT' 'PROOF' '
 
 - `proof` 的 UTF-8 原文不含结尾换行。按竖线划分为协议版本、手数、牌序、行动种子、起始筹码、开局统计、引擎摘要和 Python 版本。摘要不包含未来的玩家动作。请对照聊天中的实际行动检查重放日志。
 - 牌序每两字符一张，T 表示 10，s/h/d/c 分别是黑桃、红桃、方块和梅花。第 1–12 张从小盲起发两圈。烧掉第 13、17、19 张，第 14–16、18、20 张是公共牌。
-- 摘要能检验封牌后牌序是否改变，无法证明首次发牌没有被筛选。完整重放使用同一版本的程序与 Python。只检查摘要可省略最后一个参数。
+- 示例为经典桌。强化学习桌要把 `holdem.py` 换成开桌时的入口，保留相同的程序、策略文件与 Python 版本。两种强化学习桌都返回 `policy_sha256`，翻后桌还会返回 `post_policy_sha256`。
+- 摘要能检验封牌后牌序是否改变，无法证明首次发牌没有被筛选。只检查摘要可省略最后一个参数。
 
 ## 存档和隐私
 
-在练习目录下保存一份 `.holdem-trainer/session.json`。它含正在进行的手牌，结算时删除该手的牌序、随机种子和动作，只保留总账、手数与统计。不同练习目录拥有独立存档。存档未加密，进行中的牌局请勿查看或共享。聊天里已发出的内容由聊天客户端保留。
+三张桌的手数、筹码和存档彼此独立。以下路径都相对于当前练习目录。
+
+| 牌桌 | 存档 |
+| --- | --- |
+| 经典 | `.holdem-trainer/session.json` |
+| 翻前强化学习 | `.holdem-rl/.holdem-trainer/session.json` |
+| 翻后强化学习 | `.holdem-postflop/.holdem-trainer/session.json` |
+
+存档含正在进行的手牌，结算时删除该手的牌序、随机种子和动作，只保留总账、手数与统计。存档未加密，进行中的牌局请勿查看或共享。聊天里已发出的内容由聊天客户端保留。
 
 - 牌局中断后用同一工作目录续玩。开局和查看状态不会替你执行动作。每次行动都校验回合编号，旧请求不能重复下注。
 - 电脑对手清零后下一手补 200。玩家清零后须主动要求补码。净盈亏等于结算筹码减 200 再减累计补码。
@@ -72,9 +95,9 @@ python3 -B skills/holdem-trainer/scripts/holdem.py verify 'COMMITMENT' 'PROOF' '
 也可单独使用脚本，返回 UTF-8 JSON。请在仓库根目录或其他可写的练习目录运行，存档不要放在 Skill 安装目录内。
 
 ```sh
-python3 -B skills/holdem-trainer/scripts/holdem.py start
-python3 -B skills/holdem-trainer/scripts/holdem.py show
-python3 -B skills/holdem-trainer/scripts/holdem.py balance
+python3 -B skills/holdem-trainer/scripts/holdem_postflop.py start
+python3 -B skills/holdem-trainer/scripts/holdem_postflop.py show
+python3 -B skills/holdem-trainer/scripts/holdem_postflop.py balance
 ```
 
 使用最新输出中的 `turn` 替换 TURN，根据 `legal` 选择一个动作，如 `act TURN call`、`act TURN raise 12`。先于子命令传入 `--state-dir 目录` 可指定存档位置。`balance` 展示已结算的总账。运行测试不会打开你的练习牌桌。
@@ -85,4 +108,4 @@ python3 -B -m unittest discover -s tests -v
 
 ## English quick start
 
-Run `python3 install.py` from the extracted repository. In a separate practice workspace, try “Use $holdem-trainer for a six-player play-money game. Speak English, pause for my decisions, and review each hand after showdown.” The CLI emits Chinese logs and structured JSON. Use the same workspace to resume. Only simulated chips are supported.
+Run `python3 install.py` from the extracted repository. In a separate practice workspace, try “Use $holdem-trainer for a six-player play-money game with postflop PPO. Speak English, pause for my decisions, and review each hand after it ends.” The classic, preflop RL and postflop PPO tables have separate saves. Both trained policies run locally on CPU. The CLI emits Chinese logs and structured JSON. Use the same workspace and table to resume.

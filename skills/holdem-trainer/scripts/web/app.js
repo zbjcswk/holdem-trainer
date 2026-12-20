@@ -151,6 +151,228 @@ function showError(err) {
     $('retry').onclick = () => sync();
   }
 }
+// A pair of independent 3D cards. The landing positions come from the responsive
+// discard pile, so the same motion works in portrait and landscape layouts.
+function throwCards(layer, faces, targets) {
+  const origin = layer.getBoundingClientRect();
+  faces.forEach((face, i) => {
+    const from = face.getBoundingClientRect();
+    const to = targets[i].getBoundingClientRect();
+    const side = i ? 1 : -1;
+    const card = document.createElement('div');
+    card.className = 'flight';
+    const cx = from.x + from.width / 2,
+      cy = from.y + from.height / 2;
+    const w = face.offsetWidth,
+      h = face.offsetHeight;
+    Object.assign(card.style, {
+      left: cx - origin.x - w / 2 + 'px',
+      top: cy - origin.y - h / 2 + 'px',
+      width: w + 'px',
+      height: h + 'px',
+      fontSize: getComputedStyle(face).fontSize
+    });
+    const flip = document.createElement('div');
+    flip.className = 'flip';
+    const front = face.cloneNode(true);
+    front.classList.remove('dealt');
+    const back = new Image();
+    back.src = 'back.svg';
+    back.alt = '';
+    flip.append(front, back);
+    card.append(flip);
+    layer.append(card);
+
+    const dx = to.x + to.width / 2 - cx,
+      dy = to.y + to.height / 2 - cy;
+    const scale = targets[i].offsetWidth / w;
+    const angle = i ? 13 : -16;
+    const timing = {
+      duration: 760,
+      delay: i * 65,
+      fill: 'both'
+    };
+    const pose = (x, y, r, k) => 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + r + 'deg) scale(' +
+      k + ')';
+    card.animate([{
+      transform: pose(0, 0, side * 8, 1),
+      easing: 'ease-out'
+    }, {
+      transform: pose(side * w * .09, -h * .14, side * 11, 1.07),
+      offset: .27
+    }, {
+      transform: pose(dx * .09, -h * .21, side * 8, .95),
+      offset: .52,
+      easing: 'cubic-bezier(.17,.55,.25,.95)'
+    }, {
+      transform: pose(dx * .97, dy - h * .03, angle - 5, scale * 1.05),
+      offset: .91
+    }, {
+      transform: pose(dx, dy, angle, scale)
+    }], timing);
+    flip.animate([{
+      transform: 'rotateY(0deg)',
+      easing: 'ease-in-out'
+    }, {
+      transform: 'rotateY(' + side * 180 + 'deg)',
+      offset: .51
+    }, {
+      transform: 'rotateY(' + side * 180 + 'deg)'
+    }], timing);
+  });
+}
+
+// Starting from the last public decision, account for each public event exactly
+// once. "Raise to" is a street total; "call" is an incremental payment.
+function foldFrames(old, result) {
+  const start = result.log.findIndex(line => /^你 [A-Z]+ 弃牌$/.test(line));
+  if (start < 0) return [];
+  const frame = {
+    ...old,
+    turn: null,
+    log: result.log.slice(0, start),
+    contributed: {
+      ...old.contributed
+    },
+    stacks: {
+      ...old.stacks
+    },
+    in_hand: old.in_hand.slice()
+  };
+  const frames = [];
+  for (const text of result.log.slice(start)) {
+    if (text.startsWith('结算 ')) break;
+    frame.log.push(text);
+    const parsed = parseLog(frame);
+    const e = parsed.events.at(-1);
+    let delay = 280;
+    let title = text;
+    if (e.street) {
+      frame.board = e.cards;
+      for (const name of frame.in_hand) frame.contributed[name] = 0;
+      delay = 490;
+    } else if (e.name) {
+      if (e.move === '弃牌') {
+        frame.in_hand = frame.in_hand.filter(name => name !== e.name);
+        delay = 215;
+      }
+      const paid = Number(e.amount || 0) - (e.move === '加注至' ? frame.contributed[e.name] : 0);
+      frame.pot += paid;
+      frame.stacks[e.name] -= paid;
+      frame.contributed[e.name] += paid;
+      title = e.name + ' ' + e.move + (e.amount ? ' ' + e.amount : '');
+    } else if (e.info?.startsWith('退回 ')) {
+      const name = e.info.slice(3),
+        amount = Number(e.value);
+      frame.stacks[name] += amount;
+      frame.contributed[name] -= amount;
+      frame.pot -= amount;
+    } else delay = 360;
+    frames.push({
+      snapshot: {
+        ...frame,
+        log: frame.log.slice(),
+        stacks: {
+          ...frame.stacks
+        },
+        contributed: {
+          ...frame.contributed
+        }
+      },
+      parsed,
+      title,
+      delay
+    });
+  }
+  return frames;
+}
+
+async function replayFold(old, result) {
+  const frames = foldFrames(old, result);
+  if (!frames.length) return false;
+  const controls = $('controls');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canStart = result.stacks['你'] > 0;
+  const layer = document.createElement('div');
+  layer.className = 'flying-cards';
+  layer.setAttribute('aria-hidden', 'true');
+  const faces = [...document.querySelectorAll('.hero .pocket .card')];
+  $('table').append(layer);
+  controls.style.minHeight = controls.offsetHeight + 'px';
+  controls.classList.add('watching');
+  controls.innerHTML =
+    '<div class="bigrow"><div class="foldNotes" aria-live="polite"><small>你已弃牌 · 快速播放</small><b id="foldLine">收牌中…</b></div>' +
+    '<button class="primary" id="skipFold"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="currentColor"><path d="M1 3v14l9-7zm9 0v14l9-7z"/></svg>' +
+    (canStart ? '快进到下一手' : '快进至结算') + '</button></div>';
+  let skip = false,
+    wake;
+  const pause = ms => new Promise(resolve => {
+    const timeout = setTimeout(resolve, ms);
+    wake = () => {
+      clearTimeout(timeout);
+      resolve();
+    };
+  });
+  const advance = () => {
+    if (skip) return;
+    skip = true;
+    $('skipFold').disabled = true;
+    $('foldLine').textContent = canStart ? '正在发下一手…' : '正在结算…';
+    wake?.();
+  };
+  const shortcut = e => {
+    if (e.key === 'ArrowRight' && !e.repeat && !$('popup').open) advance();
+  };
+  $('skipFold').onclick = advance;
+  $('skipFold').title = '快捷键 →';
+  document.addEventListener('keydown', shortcut);
+  try {
+    const first = frames[0];
+    $('table').classList.add('tossing');
+    // Preserve geometry before replacing the original pocket.
+    const pile = document.createElement('div');
+    pile.className = 'muck';
+    pile.innerHTML = '<img alt="" src="back.svg"><img alt="" src="back.svg">';
+    layer.append(pile);
+    if (!reduced && faces.length === 2 && layer.animate) {
+      throwCards(layer, faces, pile.children);
+    }
+    pile.remove();
+    drawSeats(first.parsed, false, first.snapshot);
+    drawBoard(first.parsed, old, false, first.snapshot);
+    drawLog(first.parsed, first.snapshot);
+    chime();
+    await pause(reduced ? 240 : 840);
+    layer.remove();
+    $('table').classList.remove('tossing');
+    const speed = Math.min(1, 5150 / frames.reduce((total, f) => total + f.delay, 0));
+    for (let i = 1; i < frames.length && !skip; i++) {
+      const {
+        snapshot,
+        parsed,
+        title,
+        delay
+      } = frames[i];
+      $('foldLine').textContent = title;
+      drawSeats(parsed, false, snapshot);
+      drawBoard(parsed, frames[i - 1].snapshot, false, snapshot);
+      drawLog(parsed, snapshot);
+      await pause(delay * speed);
+    }
+    if (!skip) {
+      $('foldLine').textContent = result.pots.map(p => p.won_by.join('、') + ' 赢得 ' + p.chips).join(' · ');
+      await pause(550);
+    }
+    return skip;
+  } finally {
+    layer.remove();
+    $('table').classList.remove('tossing');
+    controls.classList.remove('watching');
+    controls.style.removeProperty('min-height');
+    document.removeEventListener('keydown', shortcut);
+  }
+}
+
 async function sync(op = 'show', params = {}) {
   if (busy) return;
   busy = true;
@@ -159,11 +381,17 @@ async function sync(op = 'show', params = {}) {
   $('switch').disabled = true;
   const old = state;
   try {
-    const res = await api(op, params);
+    let res = await api(op, params);
+    if (op === 'act' && params.action === 'fold' && res.done &&
+        old?.commitment === res.commitment) {
+      // The server has settled exactly one hand. Playback is presentation only.
+      const next = await replayFold(old, res);
+      if (next && res.stacks['你'] > 0) res = await api('start');
+    }
     state = res.last_result || res;
     if (res.active === false) book = res;
-    else if (op === 'show' || state.done || !book || op === 'start') book = await api('balance');
-    render(old);
+    else if (op === 'show' || state.done || !book || op === 'start' || state.hand !== old?.hand) book = await api('balance');
+    render(params.action === 'fold' && state.done ? state : old);
     if (op !== 'show') chime(state.done && state.net > 0);
     lastTime = Date.now();
   } catch (err) {
@@ -322,9 +550,8 @@ function pendingSeats() {
   }));
 }
 
-function drawSeats(log, newHand) {
-  const s = state,
-    seats = s.seats || pendingSeats();
+function drawSeats(log, newHand, s = state) {
+  const seats = s.seats || pendingSeats();
   const heroPos = positions.indexOf(seats.find(x => x.name === '你').position);
   $('seats').innerHTML = seats.map(({
     name,
@@ -338,16 +565,16 @@ function drawSeats(log, newHand) {
       win = s.pots?.some(p => p.won_by.includes(name));
     const stack = s.stacks?.[name] ?? start;
     const last = log.last[name];
-    let tag = out ? '弃牌' : win ? '赢得底池' : me && active() ? '轮到你行动' : last?.phase === log.phase && !['小盲',
+    let tag = out ? '弃牌' : win ? '赢得底池' : me && s.turn ? '轮到你行动' : last?.phase === log.phase && !['小盲',
       '大盲'
     ].includes(last?.move) ? last?.move : '';
-    if (!stack && active() && !out) tag = '全下';
+    if (!stack && !s.done && s.hand && !out) tag = '全下';
     if (s.done && !win && !out) tag = me ? '已结算' : '摊牌';
-    const cards = me ? s.hole : log.shown[name];
+    const cards = me ? (!out && s.hole) : log.shown[name];
     const front = cards ? cardlist(cards).map(c => card(c, newHand)).join('') : '';
     const badge = '<span class="badge ' + (position === 'BTN' ? 'dealer' : '') + '">' + (position ===
       'BTN' ? 'D' : position) + '</span>';
-    const back = active() && !out ?
+    const back = s.hand && !s.done && !out ?
       '<div class="back"><img alt="" src="back.svg"><img alt="" src="back.svg"></div>' : '';
     const avatar = me ? '<div class="pocket">' + front + '</div>' : '<div class="face"><img src="' +
       portraits[name] + '.svg" alt="">' + (front ? '<div class="shown">' + front + '</div>' : back) +
@@ -361,11 +588,11 @@ function drawSeats(log, newHand) {
       '" ' + at(seatXY[i]) + ' title="' + name + ' · ' + position + ' · ' + style + '">' + avatar +
       '<div class="plate">' + badge + '<b>' + name + '</b><strong>' + stack + '</strong></div>' + (tag ?
         '<span class="tag ' + (hot ? 'hot' : '') + '">' + tag + '</span>' : '') + '</div>' + chip;
-  }).join('');
+  }).join('') + (log.fold.has('你') ?
+    '<div class="muck" aria-hidden="true"><img alt="" src="back.svg"><img alt="" src="back.svg"></div>' : '');
 }
 
-function drawBoard(log, old, newHand) {
-  const s = state;
+function drawBoard(log, old, newHand, s = state) {
   if (!s.hand) {
     $('board').innerHTML = '<div class="watermark">River<small>POKER</small></div>';
     return
@@ -381,8 +608,8 @@ function drawBoard(log, old, newHand) {
     '<div class="street">' + (s.done ? '已结算' : log.phase + ' · ' + s.in_hand.length + ' 人') + '</div>';
 }
 
-function drawLog(log) {
-  let rows = !state.hand ? '<p style="margin-top:18px">发牌后显示本手行动。</p>' : log.events.map(e => {
+function drawLog(log, s = state) {
+  let rows = !s.hand ? '<p style="margin-top:18px">发牌后显示本手行动。</p>' : log.events.map(e => {
     if (e.street) return '<div class="logstreet">' + e.street + '<b>' + esc(e.cards || '') + '</b></div>';
     if (e.info) return '<div class="line">' + esc(e.info) + '<b>' + esc(e.value) + '</b></div>';
     const cls = {
@@ -396,9 +623,9 @@ function drawLog(log) {
       '</span><b>' + e.name + '</b><span class="move ' + cls + '">' + e.move + '</span>' + (e.amount ?
         '<strong>' + e.amount + '</strong>' : '') + '</div>';
   }).join('');
-  if (active()) rows += '<div class="next">' + icon('time', 17) + '轮到你<span>' + (state.to_call ? '需跟 ' + state
+  if (s.turn) rows += '<div class="next">' + icon('time', 17) + '轮到你<span>' + (s.to_call ? '需跟 ' + s
     .to_call : '可过牌') + '</span></div>';
-  if (state.done) rows += '<div class="logstreet">结算</div>' + pools();
+  if (s.done) rows += '<div class="logstreet">结算</div>' + pools();
   $('history').innerHTML = rows;
   $('history').scrollTop = $('history').scrollHeight;
 }
@@ -657,7 +884,7 @@ $('stats').onclick = $('toStats').onclick = () => {
     '</tbody></table>');
 };
 $('help').onclick = () => pop('help', '玩法与快捷键',
-  '<p>六人无限注，盲注 1 / 2。每人起始 200 枚虚拟筹码，D 标记庄位。将鼠标停在头像上查看位置与风格。</p><h3>轮到你时</h3><p><kbd>F</kbd> 弃牌　<kbd>C</kbd> 过牌或跟注　<kbd>R</kbd> 下注或加注</p><h3>选择金额</h3><p>加注显示本轮投入的目标总额，包含已经投入的筹码。按底池比例选择时先计算跟注后的底池，再加上该比例的筹码。全下需二次确认。</p><h3>续局与核验</h3><p>关闭网页会保留进行中的牌局。用同一练习目录和同一 Python 版本即可继续。结算后可重放，进入下一手前请复制需要保留的凭据。不要同时在两个窗口行动。</p>'
+  '<p>六人无限注，盲注 1 / 2。每人起始 200 枚虚拟筹码，D 标记庄位。将鼠标停在头像上查看位置与风格。</p><h3>轮到你时</h3><p><kbd>F</kbd> 弃牌　<kbd>C</kbd> 过牌或跟注　<kbd>R</kbd> 下注或加注</p><h3>弃牌后</h3><p>剩余行动会快速播放。点击「快进到下一手」或按 <kbd>→</kbd> 可以跳过播放，直接发下一手。若要保留凭据，请等播放结束后复制。</p><h3>选择金额</h3><p>加注显示本轮投入的目标总额，包含已经投入的筹码。按底池比例选择时先计算跟注后的底池，再加上该比例的筹码。全下需二次确认。</p><h3>续局与核验</h3><p>关闭网页会保留进行中的牌局。用同一练习目录和同一 Python 版本即可继续。结算后可重放，进入下一手前请复制需要保留的凭据。不要同时在两个窗口行动。</p>'
   );
 
 function trainingBody() {

@@ -35,11 +35,11 @@ const rooms = {
   alpha: '阿尔法咖喱桌'
 };
 const portraits = {
-  '老李': 'bear',
-  '阿强': 'tiger',
-  '老王': 'wolf',
-  '阿杰': 'fox',
-  '小陈': 'panda'
+  '老李': 'bear.svg',
+  '阿强': 'tiger.svg',
+  '老王': 'wolf.svg',
+  '阿杰': 'fox.svg',
+  '小陈': document.documentElement.hasAttribute('data-chen-photo') ? 'chen.jpg' : 'panda.svg'
 };
 const positions = ['SB', 'BB', 'UTG', 'HJ', 'CO', 'BTN'];
 const streets = ['翻前', '翻牌', '转牌', '河牌'];
@@ -749,9 +749,9 @@ function drawSeats(log, newHand, s = state) {
       'BTN' ? 'D' : position) + '</span>';
     const back = s.hand && !s.done && !out ?
       '<div class="back"><img alt="" src="back.svg"><img alt="" src="back.svg"></div>' : '';
-    const avatar = me ? '<div class="pocket">' + front + '</div>' : '<div class="face"><img src="' +
-      portraits[name] + '.svg" alt="">' + (front ? '<div class="shown">' + front + '</div>' : back) +
-      '</div>';
+    const avatar = me ? '<div class="pocket">' + front + '</div>' :
+      '<div class="face"><span class="portrait"><img src="' + portraits[name] + '" alt=""></span>' +
+      (front ? '<div class="shown">' + front + '</div>' : back) + '</div>';
     const bet = s.contributed?.[name];
     const hot = tag === '加注至' || tag === '下注';
     if (tag === '加注至') tag = '加注';

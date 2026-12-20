@@ -470,12 +470,27 @@ main {
   box-shadow: 0 0 0 3px #10171a, 0 4px 10px #0007
 }
 
-.face>img {
+.portrait {
+  overflow: hidden;
   width: 100%;
   height: 100%;
   border-radius: 50%;
   background: #27353d;
   border: 1px solid #24262c
+}
+
+.portrait img {
+  display: block;
+  width: 100%;
+  height: 100%
+}
+
+/* Center the face within the round frame, including on narrow tables. */
+.portrait img[src="chen.jpg"] {
+  width: 123%;
+  height: auto;
+  transform: translate(-2%, -7%);
+  filter: brightness(1.44) contrast(1.07)
 }
 
 .back {
